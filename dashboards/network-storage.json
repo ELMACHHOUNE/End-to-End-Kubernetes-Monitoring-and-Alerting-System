@@ -1,0 +1,70 @@
+{
+  "title": "Network Traffic & Storage Utilization",
+  "uid": "network-storage",
+  "tags": ["network", "storage"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Network Receive Bandwidth by Node",
+      "datasource": "Prometheus",
+      "targets": [{ "expr": "sum(rate(node_network_receive_bytes_total{device!~\"lo|veth.*|docker.*\"}[5m])) by (instance)", "legendFormat": "RX {{instance}}" }],
+      "fieldConfig": { "defaults": { "unit": "binBps" } },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 }
+    },
+    {
+      "type": "timeseries",
+      "title": "Network Transmit Bandwidth by Node",
+      "datasource": "Prometheus",
+      "targets": [{ "expr": "sum(rate(node_network_transmit_bytes_total{device!~\"lo|veth.*|docker.*\"}[5m])) by (instance)", "legendFormat": "TX {{instance}}" }],
+      "fieldConfig": { "defaults": { "unit": "binBps" } },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 }
+    },
+    {
+      "type": "timeseries",
+      "title": "Network Errors & Drops",
+      "datasource": "Prometheus",
+      "targets": [
+        { "expr": "rate(node_network_receive_errs_total[5m])", "legendFormat": "RX errs {{device}}" },
+        { "expr": "rate(node_network_transmit_errs_total[5m])", "legendFormat": "TX errs {{device}}" },
+        { "expr": "rate(node_network_receive_drop_total[5m])", "legendFormat": "RX drop {{device}}" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 }
+    },
+    {
+      "type": "timeseries",
+      "title": "Filesystem Usage %",
+      "datasource": "Prometheus",
+      "targets": [{ "expr": "100 - (node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay\"} / node_filesystem_size_bytes * 100)", "legendFormat": "{{instance}}:{{mountpoint}}" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "max": 100, "thresholds": { "steps": [{ "color": "green", "value": 0 }, { "color": "yellow", "value": 75 }, { "color": "red", "value": 90 }] } } },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 }
+    },
+    {
+      "type": "timeseries",
+      "title": "Disk I/O - Read/Write Bytes",
+      "datasource": "Prometheus",
+      "targets": [
+        { "expr": "rate(node_disk_read_bytes_total[5m])", "legendFormat": "read {{device}}" },
+        { "expr": "rate(node_disk_written_bytes_total[5m])", "legendFormat": "write {{device}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "binBps" } },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 }
+    },
+    {
+      "type": "timeseries",
+      "title": "PV Usage % (kubelet_volume_stats)",
+      "datasource": "Prometheus",
+      "targets": [{ "expr": "(kubelet_volume_stats_capacity_bytes - kubelet_volume_stats_available_bytes) / kubelet_volume_stats_capacity_bytes * 100", "legendFormat": "{{persistentvolumeclaim}}" }],
+      "fieldConfig": { "defaults": { "unit": "percent" } },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 }
+    },
+    {
+      "type": "table",
+      "title": "Top 5 Storage Consumers",
+      "datasource": "Prometheus",
+      "targets": [{ "expr": "topk(5, kubelet_volume_stats_used_bytes)", "format": "table", "instant": true }],
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 24 }
+    }
+  ]
+}

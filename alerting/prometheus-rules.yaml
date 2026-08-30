@@ -1,0 +1,139 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: custom-alerts
+  namespace: monitoring
+  labels:
+    release: kps
+    app: kube-prometheus-stack
+spec:
+  groups:
+    - name: node-resources
+      interval: 30s
+      rules:
+        - alert: HighCpuUsage
+          expr: |
+            100 - (avg by(instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High CPU usage on {{ $labels.instance }}"
+            description: "CPU usage is {{ $value | humanize }}% for 2m. Instance: {{ $labels.instance }}"
+            runbook_url: "https://runbooks.example.com/cpu"
+
+        - alert: HighMemoryUsage
+          expr: |
+            (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 85
+          for: 3m
+          labels:
+            severity: critical
+          annotations:
+            summary: "High memory usage on {{ $labels.instance }}"
+            description: "Memory usage {{ $value | humanize }}% exceeds 85% for 3m"
+
+        - alert: NodeFilesystemAlmostOutOfSpace
+          expr: |
+            (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes) * 100 < 15
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Disk space low on {{ $labels.instance }}:{{ $labels.mountpoint }}"
+
+    - name: kubernetes-resources
+      interval: 30s
+      rules:
+        - alert: PodCrashLooping
+          expr: rate(kube_pod_container_status_restarts_total[15m]) * 60 * 5 > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{ $labels.pod }} crash looping"
+            description: "Pod {{ $labels.namespace }}/{{ $labels.pod }} restarted {{ $value }} times in last 5m"
+
+        - alert: PodNotReady
+          expr: kube_pod_status_ready{condition="true"} == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{ $labels.pod }} not ready"
+
+        - alert: DeploymentReplicasUnavailable
+          expr: kube_deployment_status_replicas_available != kube_deployment_spec_replicas
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Deployment {{ $labels.deployment }} replicas unavailable"
+
+        - alert: KubePodNotScheduled
+          expr: kube_pod_status_phase{phase="Pending"} == 1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{ $labels.pod }} pending for 10m"
+
+    - name: service-availability
+      interval: 30s
+      rules:
+        - alert: ServiceDown
+          expr: up == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Service {{ $labels.job }} down"
+            description: "Job {{ $labels.job }} instance {{ $labels.instance }} is down"
+
+        - alert: UnresponsiveService
+          expr: probe_success == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Blackbox probe failed for {{ $labels.instance }}"
+
+        - alert: HighErrorRate
+          expr: |
+            sum(rate(http_requests_total{code=~"5.."}[5m])) by (job)
+            /
+            sum(rate(http_requests_total[5m])) by (job) * 100 > 5
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "High error rate on {{ $labels.job }}"
+            description: "Error rate {{ $value | humanize }}% exceeds 5%"
+
+        - alert: HighLatency
+          expr: |
+            histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, job)) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High 95th percentile latency on {{ $labels.job }}"
+            description: "p95 latency {{ $value }}s exceeds 500ms"
+
+    - name: storage-network
+      interval: 30s
+      rules:
+        - alert: HighNetworkReceiveErrors
+          expr: rate(node_network_receive_errs_total[5m]) > 10
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Network receive errors on {{ $labels.device }}"
+
+        - alert: PersistentVolumeAlmostFull
+          expr: kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes * 100 < 10
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "PV {{ $labels.persistentvolumeclaim }} almost full"

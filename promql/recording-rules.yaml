@@ -1,0 +1,36 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: recording-rules
+  namespace: monitoring
+  labels:
+    release: kps
+spec:
+  groups:
+    - name: recording-rules
+      interval: 30s
+      rules:
+        # Optimize: precompute CPU/Memory rates for dashboards
+        - record: instance:node_cpu:rate5m
+          expr: 100 - (avg by(instance)(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)
+
+        - record: instance:node_memory:usage_percent
+          expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100
+
+        - record: job:http_requests:rate5m
+          expr: sum(rate(http_requests_total[5m])) by (job)
+
+        - record: job:http_errors:rate5m
+          expr: sum(rate(http_requests_total{code=~"5.."}[5m])) by (job)
+
+        - record: job:http_latency:p95
+          expr: histogram_quantile(0.95, sum by(le, job)(rate(http_request_duration_seconds_bucket[5m])))
+
+        - record: job:http_latency:p99
+          expr: histogram_quantile(0.99, sum by(le, job)(rate(http_request_duration_seconds_bucket[5m])))
+
+        - record: cluster:memory_utilization:ratio
+          expr: 1 - sum(node_memory_MemAvailable_bytes) / sum(node_memory_MemTotal_bytes)
+
+        - record: cluster:cpu_utilization:ratio
+          expr: 1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]))
